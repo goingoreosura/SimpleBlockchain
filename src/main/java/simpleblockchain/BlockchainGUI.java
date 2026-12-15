@@ -4,21 +4,30 @@ import javax.swing.*;
 import javax.swing.border.TitledBorder;
 import java.awt.*;
 import java.util.ArrayList;
+import java.util.Date;
 
 public class BlockchainGUI extends JFrame {
 
     private ArrayList<Block> blockchain = new ArrayList<>();
-    private int difficulty = 4;
+    private ArrayList<JPanel> blockCards = new ArrayList<>();
+    private ArrayList<JLabel> chainArrows = new ArrayList<>();
 
     private JTextField dataField;
+    private JSpinner difficultySpinner;
     private JButton mineButton;
     private JButton validateButton;
     private JLabel statusLabel;
     private JPanel chainPanel;
 
+    // Color Palette for Valid vs. Invalid States
+    private final Color VALID_BG = new Color(232, 248, 238);      // Soft green
+    private final Color VALID_BORDER = new Color(34, 139, 34);    // Forest green
+    private final Color INVALID_BG = new Color(253, 232, 232);    // Soft red
+    private final Color INVALID_BORDER = new Color(200, 30, 30);  // Crimson red
+
     public BlockchainGUI() {
         setTitle("Java Blockchain Visualizer");
-        setSize(900, 500);
+        setSize(980, 500);
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         setLocationRelativeTo(null);
         setLayout(new BorderLayout(10, 10));
@@ -26,8 +35,13 @@ public class BlockchainGUI extends JFrame {
         // --- TOP PANEL: Controls ---
         JPanel topPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 10));
         topPanel.add(new JLabel("Block Data:"));
-        dataField = new JTextField(20);
+        dataField = new JTextField(16);
         topPanel.add(dataField);
+
+        topPanel.add(new JLabel("Difficulty:"));
+        difficultySpinner = new JSpinner(new SpinnerNumberModel(4, 1, 6, 1));
+        topPanel.add(difficultySpinner);
+
         mineButton = new JButton("Mine & Add Block");
         validateButton = new JButton("Validate Chain");
         statusLabel = new JLabel("Status: Ready");
@@ -55,10 +69,12 @@ public class BlockchainGUI extends JFrame {
     }
 
     private void addGenesisBlock() {
+        int currentDiff = (Integer) difficultySpinner.getValue();
         Block genesis = new Block("Genesis Block", "0");
-        genesis.mineBlock(difficulty);
+        genesis.mineBlock(currentDiff);
         blockchain.add(genesis);
         refreshChainDisplay();
+        checkChainValidity();
     }
 
     private void addNewBlock() {
@@ -68,17 +84,23 @@ public class BlockchainGUI extends JFrame {
             return;
         }
 
+        int selectedDifficulty = (Integer) difficultySpinner.getValue();
+
         mineButton.setEnabled(false);
-        statusLabel.setText("Status: Mining...");
+        difficultySpinner.setEnabled(false);
+        statusLabel.setText("Status: Mining (Diff " + selectedDifficulty + ")...");
         statusLabel.setForeground(Color.ORANGE.darker());
 
-        // Run mining in a background thread so the Swing GUI doesn't freeze
         new SwingWorker<Block, Void>() {
+            private long elapsedTimeMs;
+
             @Override
             protected Block doInBackground() {
+                long startTime = System.currentTimeMillis();
                 String prevHash = blockchain.get(blockchain.size() - 1).hash;
                 Block newBlock = new Block(text, prevHash);
-                newBlock.mineBlock(difficulty);
+                newBlock.mineBlock(selectedDifficulty);
+                elapsedTimeMs = System.currentTimeMillis() - startTime;
                 return newBlock;
             }
 
@@ -89,10 +111,14 @@ public class BlockchainGUI extends JFrame {
                     dataField.setText("");
                     refreshChainDisplay();
                     checkChainValidity();
+                    if (statusLabel.getText().contains("VALID")) {
+                        statusLabel.setText(statusLabel.getText() + " (" + elapsedTimeMs + " ms)");
+                    }
                 } catch (Exception ex) {
                     ex.printStackTrace();
                 } finally {
                     mineButton.setEnabled(true);
+                    difficultySpinner.setEnabled(true);
                 }
             }
         }.execute();
@@ -100,16 +126,19 @@ public class BlockchainGUI extends JFrame {
 
     private void refreshChainDisplay() {
         chainPanel.removeAll();
+        blockCards.clear();
+        chainArrows.clear();
 
         for (int i = 0; i < blockchain.size(); i++) {
             Block block = blockchain.get(i);
             JPanel card = createBlockCard(block, i);
+            blockCards.add(card);
             chainPanel.add(card);
 
-            // Add visual arrow link between blocks
             if (i < blockchain.size() - 1) {
                 JLabel arrow = new JLabel("  --->  ");
                 arrow.setFont(new Font("Monospaced", Font.BOLD, 18));
+                chainArrows.add(arrow);
                 chainPanel.add(arrow);
             }
         }
@@ -124,22 +153,20 @@ public class BlockchainGUI extends JFrame {
         card.setPreferredSize(new Dimension(250, 280));
         card.setMaximumSize(new Dimension(250, 280));
         card.setBorder(BorderFactory.createTitledBorder(
-                BorderFactory.createLineBorder(Color.DARK_GRAY, 2),
+                BorderFactory.createLineBorder(VALID_BORDER, 2),
                 "Block #" + index,
                 TitledBorder.LEFT,
                 TitledBorder.TOP
         ));
-        card.setBackground(new Color(245, 248, 250));
+        card.setBackground(VALID_BG);
 
-        // Build formatted HTML tooltip with full hashes and timestamp
         String fullDetailsTooltip = "<html><body style='font-family: monospace; padding: 4px;'>"
                 + "<b>Block #" + index + " Full Details</b><br>"
-                + "<b>Timestamp:</b> " + new java.util.Date(block.getTimeStamp()) + "<br>"
+                + "<b>Timestamp:</b> " + new Date(block.getTimeStamp()) + "<br>"
                 + "<b>Prev Hash:</b> " + block.previousHash + "<br>"
                 + "<b>Curr Hash:</b> " + block.hash
                 + "</body></html>";
 
-        // Attach tooltip to the card background
         card.setToolTipText(fullDetailsTooltip);
 
         JTextField blockDataField = new JTextField(block.getData());
@@ -155,7 +182,6 @@ public class BlockchainGUI extends JFrame {
             checkChainValidity();
         });
 
-        // Create hash labels and attach the tooltip directly to them as well
         JLabel prevHashLabel = new JLabel("Prev Hash: " + shortenHash(block.previousHash));
         prevHashLabel.setToolTipText(fullDetailsTooltip);
 
@@ -180,35 +206,63 @@ public class BlockchainGUI extends JFrame {
     }
 
     private void checkChainValidity() {
-        String hashTarget = new String(new char[difficulty]).replace('\0', '0');
+        boolean chainBroken = false;
+        int firstBrokenIndex = -1;
+        String failureReason = "";
 
         for (int i = 0; i < blockchain.size(); i++) {
             Block current = blockchain.get(i);
+            int blockDiff = current.getDifficulty();
+            String hashTarget = new String(new char[blockDiff]).replace('\0', '0');
 
-            // Check if current data matches stored hash
-            if (!current.hash.equals(current.calculateHash())) {
-                statusLabel.setText("Status: INVALID! (Block #" + i + " tampered)");
-                statusLabel.setForeground(Color.RED);
-                return;
+            // Check if this specific block fails validation
+            if (!chainBroken) {
+                if (!current.hash.equals(current.calculateHash())) {
+                    chainBroken = true;
+                    firstBrokenIndex = i;
+                    failureReason = "Block #" + i + " data tampered";
+                } else if (i > 0 && !blockchain.get(i - 1).hash.equals(current.previousHash)) {
+                    chainBroken = true;
+                    firstBrokenIndex = i;
+                    failureReason = "Broken link at Block #" + i;
+                } else if (!current.hash.substring(0, blockDiff).equals(hashTarget)) {
+                    chainBroken = true;
+                    firstBrokenIndex = i;
+                    failureReason = "Block #" + i + " unmined";
+                }
             }
-            // Check link to previous block
-            if (i > 0 && !blockchain.get(i - 1).hash.equals(current.previousHash)) {
-                statusLabel.setText("Status: INVALID! (Broken link at Block #" + i + ")");
-                statusLabel.setForeground(Color.RED);
-                return;
-            }
-            // Check Proof of Work
-            if (!current.hash.substring(0, difficulty).equals(hashTarget)) {
-                statusLabel.setText("Status: INVALID! (Block #" + i + " unmined)");
-                statusLabel.setForeground(Color.RED);
-                return;
+
+            // Apply Green (valid) or Red (tampered / downstream broken) styling
+            JPanel card = blockCards.get(i);
+            Color bg = chainBroken ? INVALID_BG : VALID_BG;
+            Color borderCol = chainBroken ? INVALID_BORDER : VALID_BORDER;
+            String titleSuffix = chainBroken ? (i == firstBrokenIndex ? " [TAMPERED]" : " [BROKEN LINK]") : " [VALID]";
+
+            card.setBackground(bg);
+            card.setBorder(BorderFactory.createTitledBorder(
+                    BorderFactory.createLineBorder(borderCol, 2),
+                    "Block #" + i + titleSuffix,
+                    TitledBorder.LEFT,
+                    TitledBorder.TOP,
+                    null,
+                    borderCol
+            ));
+
+            // Color the arrow leading into this block
+            if (i > 0) {
+                chainArrows.get(i - 1).setForeground(chainBroken ? INVALID_BORDER : VALID_BORDER);
             }
         }
 
-        statusLabel.setText("Status: VALID CHAIN");
-        statusLabel.setForeground(new Color(0, 153, 51));
+        if (chainBroken) {
+            statusLabel.setText("Status: INVALID! (" + failureReason + ")");
+            statusLabel.setForeground(INVALID_BORDER);
+        } else {
+            statusLabel.setText("Status: VALID CHAIN");
+            statusLabel.setForeground(VALID_BORDER);
+        }
+        chainPanel.repaint();
     }
-
     public static void main(String[] args) {
         SwingUtilities.invokeLater(() -> new BlockchainGUI().setVisible(true));
     }
