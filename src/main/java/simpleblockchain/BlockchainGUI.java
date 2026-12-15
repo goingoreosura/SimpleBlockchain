@@ -185,7 +185,7 @@ public class BlockchainGUI extends JFrame {
                 ArrayList<Block> loadedChain = new ArrayList<>();
 
                 if (!inner.isEmpty()) {
-                    String[] objects = inner.split("\\},\\s*\\{");
+                    String[] objects = inner.split("\\},\\s*\\{(?=\\s*\")");
                     for (String obj : objects) {
                         String cleanObj = obj.trim();
                         if (!cleanObj.startsWith("{")) cleanObj = "{" + cleanObj;

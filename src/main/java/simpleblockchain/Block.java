@@ -79,11 +79,11 @@ public class Block {
     }
 
     private static String escapeJson(String text) {
-        return text.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n");
+        return text.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t");
     }
 
     private static String unescapeJson(String text) {
-        return text.replace("\\n", "\n").replace("\\\"", "\"").replace("\\\\", "\\");
+        return text.replace("\\\\", "\0").replace("\\n", "\n").replace("\\r", "\r").replace("\\t", "\t").replace("\\\"", "\"").replace("\0", "\\");
     }
 
     private static String extractString(String json, String key) {
@@ -91,7 +91,8 @@ public class Block {
         int start = json.indexOf(pattern) + pattern.length();
         int end = start;
         while (end < json.length()) {
-            if (json.charAt(end) == '"' && json.charAt(end - 1) != '\\') break;
+            if (json.charAt(end) == '\\') end++;
+            else if (json.charAt(end) == '"') break;
             end++;
         }
         return unescapeJson(json.substring(start, end));
