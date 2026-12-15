@@ -38,7 +38,8 @@ public class SimpleBlockchain {
             previousBlock = blockchain.get(i - 1);
 
             // Check if current hash is still valid
-            if (!currentBlock.hash.equals(currentBlock.calculateHash())) {
+            if (!currentBlock.hash.equals(currentBlock.calculateHash()) ||
+                    !previousBlock.hash.equals(previousBlock.calculateHash())) {
                 System.out.println("Current Hashes not equal");
                 return false;
             }
