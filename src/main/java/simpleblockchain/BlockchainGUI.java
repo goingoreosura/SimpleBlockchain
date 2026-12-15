@@ -121,8 +121,8 @@ public class BlockchainGUI extends JFrame {
     private JPanel createBlockCard(Block block, int index) {
         JPanel card = new JPanel();
         card.setLayout(new BoxLayout(card, BoxLayout.Y_AXIS));
-        card.setPreferredSize(new Dimension(250, 260));
-        card.setMaximumSize(new Dimension(250, 260));
+        card.setPreferredSize(new Dimension(250, 280));
+        card.setMaximumSize(new Dimension(250, 280));
         card.setBorder(BorderFactory.createTitledBorder(
                 BorderFactory.createLineBorder(Color.DARK_GRAY, 2),
                 "Block #" + index,
@@ -131,7 +131,17 @@ public class BlockchainGUI extends JFrame {
         ));
         card.setBackground(new Color(245, 248, 250));
 
-        // Editable Data field to test tampering
+        // Build formatted HTML tooltip with full hashes and timestamp
+        String fullDetailsTooltip = "<html><body style='font-family: monospace; padding: 4px;'>"
+                + "<b>Block #" + index + " Full Details</b><br>"
+                + "<b>Timestamp:</b> " + new java.util.Date(block.getTimeStamp()) + "<br>"
+                + "<b>Prev Hash:</b> " + block.previousHash + "<br>"
+                + "<b>Curr Hash:</b> " + block.hash
+                + "</body></html>";
+
+        // Attach tooltip to the card background
+        card.setToolTipText(fullDetailsTooltip);
+
         JTextField blockDataField = new JTextField(block.getData());
         blockDataField.setMaximumSize(new Dimension(230, 28));
         blockDataField.addActionListener(e -> {
@@ -145,14 +155,21 @@ public class BlockchainGUI extends JFrame {
             checkChainValidity();
         });
 
+        // Create hash labels and attach the tooltip directly to them as well
+        JLabel prevHashLabel = new JLabel("Prev Hash: " + shortenHash(block.previousHash));
+        prevHashLabel.setToolTipText(fullDetailsTooltip);
+
+        JLabel currHashLabel = new JLabel("Hash:      " + shortenHash(block.hash));
+        currHashLabel.setToolTipText(fullDetailsTooltip);
+
         card.add(new JLabel("Data (Edit & click below to tamper):"));
         card.add(blockDataField);
         card.add(tamperBtn);
         card.add(Box.createVerticalStrut(10));
-        card.add(new JLabel("Nonce: " + block.getNonce()));
+        card.add(new JLabel("Difficulty: " + block.getDifficulty() + " | Nonce: " + block.getNonce()));
         card.add(Box.createVerticalStrut(10));
-        card.add(new JLabel("Prev Hash: " + shortenHash(block.previousHash)));
-        card.add(new JLabel("Hash:      " + shortenHash(block.hash)));
+        card.add(prevHashLabel);
+        card.add(currHashLabel);
 
         return card;
     }

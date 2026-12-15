@@ -10,6 +10,7 @@ public class Block {
     private String data;
     private long timeStamp;
     private int nonce;
+    private int difficulty;
 
     public Block(String data, String previousHash) {
         this.data = data;
@@ -36,6 +37,7 @@ public class Block {
     }
 
     public void mineBlock(int difficulty) {
+        this.difficulty = difficulty;
         String target = new String(new char[difficulty]).replace('\0', '0');
         while (!hash.substring(0, difficulty).equals(target)) {
             nonce++;
@@ -47,4 +49,6 @@ public class Block {
     public String getData() { return data; }
     public void setData(String data) { this.data = data; } // Used to simulate tampering
     public int getNonce() { return nonce; }
+    public int getDifficulty() { return difficulty; }
+    public long getTimeStamp() { return timeStamp; }
 }
